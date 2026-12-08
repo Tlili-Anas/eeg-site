@@ -1,0 +1,48 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Classifieur EEG</title>
+<style>
+  body{font-family:system-ui,sans-serif;max-width:600px;margin:3rem auto;padding:1rem;color:#1a1a1a;text-align:center}
+  #drop{border:2px dashed #888;border-radius:12px;padding:3rem 1rem;cursor:pointer;background:#fafafa;transition:.2s}
+  #drop:hover{border-color:#2563eb;background:#f0f6ff}
+  #out{margin-top:1.5rem;padding:1.5rem;border-radius:8px;background:#f3f4f6;min-height:2rem;text-align:left;display:none}
+  .bar{height:15px;border-radius:8px;background:#e5e7eb;overflow:hidden;margin:.5rem 0 1.5rem 0}
+  .bar>div{height:100%;background:#2563eb;transition:width .5s ease}
+  button{margin-top:1rem;padding:.8rem 1.5rem;border:0;border-radius:8px;background:#2563eb;color:#fff;font-size:1rem;cursor:pointer}
+  button:disabled{background:#9ca3af;cursor:not-allowed}
+  .tag{display:inline-block;padding:.4rem 1rem;border-radius:6px;background:#2563eb;color:#fff;font-weight:bold;font-size:1.2rem}
+</style></head><body>
+<h2>🧠 Classifieur d'états EEG</h2>
+<p>Chargez un fichier d'un essai EEG (format .xlsx)</p>
+<div id="drop">Cliquez ou glissez-déposez votre fichier ici
+  <input type="file" id="f" accept=".xlsx" hidden></div>
+<button id="btn" disabled>Analyser</button>
+<div id="out">En attente…</div>
+<script>
+const API = 'https://VOTRE-API.onrender.com/predict'; 
+const drop = document.getElementById('drop'), f = document.getElementById('f');
+const btn = document.getElementById('btn'), out = document.getElementById('out');
+let current = null;
+drop.onclick = () => f.click();
+f.onchange = () => { current = f.files[0]; if (current) { drop.textContent = '📄 ' + current.name; btn.disabled = false; } };
+drop.ondragover = e => { e.preventDefault(); drop.style.borderColor = '#2563eb'; };
+drop.ondragleave = () => drop.style.borderColor = '#888';
+drop.ondrop = e => { e.preventDefault(); f.files = e.dataTransfer.files; drop.style.borderColor = '#888'; f.onchange(); };
+btn.onclick = async () => {
+  if (!current) return;
+  btn.disabled = true; out.style.display = 'block'; out.textContent = 'Analyse en cours... (le serveur peut mettre 30s à démarrer)';
+  const fd = new FormData(); fd.append('file', current);
+  try {
+    const r = await fetch(API, { method:'POST', body: fd });
+    if (!r.ok) throw new Error(await r.text());
+    const j = await r.json();
+    const pc = (j.probabilite_concentration * 100).toFixed(1);
+    const pr = (j.probabilite_repos * 100).toFixed(1);
+    out.innerHTML = `
+      <div style="text-align:center; margin-bottom:1rem;"><span class="tag">${j.etat}</span></div>
+      <b>Concentration :</b> ${pc} % <div class="bar"><div style="width:${pc}%"></div></div>
+      <b>Repos calme :</b> ${pr} % <div class="bar"><div style="width:${pr}%;background:#10b981"></div></div>
+      <p style="color:#666;font-size:.85rem;margin-bottom:0;text-align:center;">Confiance : ${(j.confiance*100).toFixed(1)} %</p>`;
+  } catch (e) { out.textContent = 'Erreur : ' + e.message; } finally { btn.disabled = false; }
+};
+</script></body></html>
